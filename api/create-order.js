@@ -25,17 +25,33 @@ module.exports = async function handler(req, res) {
       return res.status(400).json({ status: 'error', message: 'Missing productId or UID' });
     }
 
-    // Authoritative Server-side Price Lookup (or fallback to positive amount)
+    // Dynamic & Authoritative Price Resolution
     let product = productsTable[productId];
-    if (!product && body.amount && Number(body.amount) > 0) {
-      product = {
-        id: productId,
-        name: body.productName || 'TopUp Package',
-        price: Number(body.amount).toFixed(2)
-      };
+    let numAmount;
+
+    if (body.amount && Number(body.amount) > 0) {
+      const clientAmount = Number(body.amount);
+      if (product) {
+        const basePrice = Number(product.price);
+        // Allow dynamic discount within safe 0% to 15% range
+        if (clientAmount >= Math.floor(basePrice * 0.85) && clientAmount <= basePrice) {
+          numAmount = clientAmount.toFixed(2);
+        } else {
+          numAmount = basePrice.toFixed(2);
+        }
+      } else {
+        product = {
+          id: productId,
+          name: body.productName || 'TopUp Package',
+          price: clientAmount.toFixed(2)
+        };
+        numAmount = clientAmount.toFixed(2);
+      }
+    } else if (product) {
+      numAmount = Number(product.price).toFixed(2);
     }
 
-    if (!product) {
+    if (!product || !numAmount) {
       return res.status(400).json({ status: 'error', message: 'Invalid product selected' });
     }
 
@@ -53,7 +69,6 @@ module.exports = async function handler(req, res) {
 
     // Clean customer name for gateway
     const cleanNick = (nickname || `UID_${uid}`).replace(/[^a-zA-Z0-9 _-]/g, '').trim().slice(0, 50) || 'Gamer';
-    const numAmount = Number(product.price).toFixed(2);
 
     // Live ZexiPay Integration - Create Order
     const createOrderPayload = {
@@ -104,11 +119,22 @@ module.exports = async function handler(req, res) {
 
     const orderData = zexiData.data || {};
 
+    // Extract exact final amount from upi_uri (e.g. &am=86.08) if present, or gateway amount, or numAmount
+    let finalPayableAmount = numAmount;
+    if (checkoutDetails.upi_uri) {
+      const match = checkoutDetails.upi_uri.match(/[?&]am=([0-9.]+)/i);
+      if (match && match[1]) {
+        finalPayableAmount = match[1];
+      }
+    } else if (orderData.amount) {
+      finalPayableAmount = String(orderData.amount);
+    }
+
     return res.status(200).json({
       status: 'success',
       data: {
         order_id: orderId,
-        amount: numAmount,
+        amount: finalPayableAmount,
         currency: 'INR',
         payment_url: orderData.payment_url || checkoutDetails.payment_url,
         upi_uri: checkoutDetails.upi_uri || null,

@@ -767,7 +767,16 @@
     const upiUri = orderData.upi_uri || paymentUrl;
     const qrImageUrl = orderData.qr_image_url || `https://api.qrserver.com/v1/create-qr-code/?size=220x220&data=${encodeURIComponent(upiUri)}`;
 
-    showQrPayment(amount, product, player, orderId, upiUri, qrImageUrl, paymentUrl);
+    // Sync exact gateway amount (including paise if attached) so modal matches Paytm/PhonePe 100%
+    let payableAmount = orderData.amount || amount;
+    if (upiUri) {
+      const match = upiUri.match(/[?&]am=([0-9.]+)/i);
+      if (match && match[1]) {
+        payableAmount = Number(match[1]);
+      }
+    }
+
+    showQrPayment(payableAmount, product, player, orderId, upiUri, qrImageUrl, paymentUrl);
   }
 
   function showQrPayment(amount, product, player, orderId, upiUri, qrImageUrl, paymentUrl) {
