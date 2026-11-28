@@ -914,7 +914,12 @@ section {
 
 .product .p-price {
     font-weight: 700;
-    font-size: 1.15rem
+    font-size: 1.15rem;
+    transition: transform .25s ease;
+}
+
+.product .p-price.price-pulse {
+    transform: scale(1.05);
 }
 
 .product .p-old {
@@ -922,7 +927,20 @@ section {
     text-decoration: line-through;
     font-size: .85rem;
     margin-left: .4rem;
-    font-weight: 400
+    font-weight: 400;
+}
+
+.product .p-drop-badge {
+    font-size: .68rem;
+    font-weight: 700;
+    color: #e02424;
+    background: rgba(224, 36, 36, .09);
+    border: 1px solid rgba(224, 36, 36, .22);
+    border-radius: 6px;
+    padding: .1rem .32rem;
+    margin-left: .35rem;
+    display: inline-block;
+    vertical-align: middle;
 }
 
 .product .p-buy {

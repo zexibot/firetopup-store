@@ -453,6 +453,50 @@
     }
     saveStockMap();
 
+    // Dynamic Price Fluctuation Manager (1-Hour 5% Drop & Recovery Cycle)
+    const PRICE_STORAGE_KEY = 'ff_dynamic_price_map';
+    let priceMap = {};
+    try {
+      priceMap = JSON.parse(sessionStorage.getItem(PRICE_STORAGE_KEY) || '{}');
+    } catch (_) {}
+
+    function getHourCycleDiscount() {
+      const now = new Date();
+      const min = now.getMinutes() + now.getSeconds() / 60;
+      // 0 to 30 mins: drop 0% -> 5%
+      // 30 to 60 mins: rise 5% -> 0%
+      if (min <= 30) {
+        return Math.max(0, Math.min(5, Math.round((min / 30) * 5)));
+      } else {
+        return Math.max(0, Math.min(5, Math.round(((60 - min) / 30) * 5)));
+      }
+    }
+
+    const cycleDisc = getHourCycleDiscount();
+
+    allProducts.forEach(p => {
+      const base = typeof p.basePrice === 'number' ? p.basePrice : (typeof p.price === 'number' ? p.price : Number(p.price) || 89);
+      p.basePrice = base;
+
+      if (!priceMap[p.id] || typeof priceMap[p.id].discount !== 'number') {
+        const initDisc = Math.max(0, Math.min(5, cycleDisc));
+        priceMap[p.id] = {
+          basePrice: base,
+          discount: initDisc,
+          currentPrice: Math.round(base * (1 - initDisc / 100)),
+          direction: initDisc >= 5 ? -1 : 1 // 1 = price dropping, -1 = price rising
+        };
+      }
+      p.price = priceMap[p.id].currentPrice;
+    });
+
+    function savePriceMap() {
+      try {
+        sessionStorage.setItem(PRICE_STORAGE_KEY, JSON.stringify(priceMap));
+      } catch (_) {}
+    }
+    savePriceMap();
+
     const catMap = {};
     categories.forEach(c => {
       catMap[c.slug] = c.items || [];
@@ -474,6 +518,15 @@
           ? `<span class="p-stock out" data-stock-id="${p.id}">Out of stock</span>`
           : `<span class="p-stock${curStock <= 25 ? ' low' : ''}" data-stock-id="${p.id}">${curStock} in stock</span>`;
 
+        const curPriceData = priceMap[p.id] || { basePrice: Number(p.price) || 89, discount: 0, currentPrice: Number(p.price) || 89 };
+        const curPrice = curPriceData.currentPrice;
+        const curDiscount = curPriceData.discount;
+        p.price = curPrice;
+
+        const priceHtml = curDiscount > 0
+          ? `<div class="p-price" data-price-id="${p.id}"><span class="p-curr">${money(curPrice)}</span><span class="p-old">${money(p.basePrice || curPriceData.basePrice)}</span><span class="p-drop-badge">-${curDiscount}%</span></div>`
+          : `<div class="p-price" data-price-id="${p.id}"><span class="p-curr">${money(curPrice)}</span>${(p.old || p.oldPrice) ? `<span class="p-old">${money(p.old || p.oldPrice)}</span>` : ''}</div>`;
+
         const rawTag = typeof p.tag === 'string' ? p.tag.trim() : '';
         const tagInfo = (() => {
           if (!rawTag) return null;
@@ -494,7 +547,7 @@
             <div class="p-sub">${p.sub}</div>
             ${stockLine}
             <div class="p-foot">
-              <div class="p-price">${money(p.price)}${(p.old || p.oldPrice) ? `<span class="p-old">${money(p.old || p.oldPrice)}</span>` : ''}</div>
+              ${priceHtml}
               <span class="p-buy">${out ? 'Sold out' : 'Buy →'}</span>
             </div>
           </article>
@@ -512,6 +565,9 @@
           $('#topup')?.scrollIntoView({ behavior: 'smooth' });
           $('#uidInput')?.focus();
           return;
+        }
+        if (priceMap[prod.id]) {
+          prod.price = priceMap[prod.id].currentPrice;
         }
         showPaymentModal(prod, state.player);
       }));
@@ -574,6 +630,82 @@
     }
 
     scheduleStockUpdate();
+
+    // Automatic Price Updater (5% Tak Girega, FIR Badhna Shuru Hoga)
+    let priceTimer = null;
+    function applyAutoPriceChange() {
+      if (!allProducts.length) return;
+      const target = allProducts[Math.floor(Math.random() * allProducts.length)];
+      if (!target || !priceMap[target.id]) return;
+
+      const pData = priceMap[target.id];
+      let dir = pData.direction || 1; // 1 = price dropping (discount going up), -1 = price rising (discount going down)
+      let curDisc = pData.discount ?? 0;
+
+      if (dir === 1) {
+        // Price dropping: 1% -> 2% -> 3% -> 4% -> 5%
+        curDisc += 1;
+        if (curDisc >= 5) {
+          curDisc = 5;
+          dir = -1; // Jaise hi 5% gir gaya, ab price badhna shuru hoga!
+        }
+      } else {
+        // Price rising: 5% -> 4% -> 3% -> 2% -> 1% -> 0%
+        curDisc -= 1;
+        if (curDisc <= 0) {
+          curDisc = 0;
+          dir = 1; // Normal price par pahunch gaya, fir se girna shuru!
+        }
+      }
+
+      pData.discount = curDisc;
+      pData.direction = dir;
+      pData.currentPrice = Math.round(pData.basePrice * (1 - curDisc / 100));
+      target.price = pData.currentPrice;
+      savePriceMap();
+
+      const priceBox = $(`[data-price-id="${target.id}"]`, grid);
+      if (priceBox) {
+        const currEl = $('.p-curr', priceBox);
+        if (currEl) currEl.textContent = money(pData.currentPrice);
+
+        let oldEl = $('.p-old', priceBox);
+        let badgeEl = $('.p-drop-badge', priceBox);
+
+        if (curDisc > 0) {
+          if (!oldEl) {
+            oldEl = document.createElement('span');
+            oldEl.className = 'p-old';
+            priceBox.appendChild(oldEl);
+          }
+          oldEl.textContent = money(pData.basePrice);
+
+          if (!badgeEl) {
+            badgeEl = document.createElement('span');
+            badgeEl.className = 'p-drop-badge';
+            priceBox.appendChild(badgeEl);
+          }
+          badgeEl.textContent = `-${curDisc}%`;
+        } else {
+          if (badgeEl) badgeEl.remove();
+          if (oldEl && (!target.old && !target.oldPrice)) oldEl.remove();
+        }
+
+        priceBox.classList.add('price-pulse');
+        setTimeout(() => priceBox.classList.remove('price-pulse'), 500);
+      }
+    }
+
+    function schedulePriceUpdate() {
+      if (priceTimer) clearTimeout(priceTimer);
+      const nextDelay = Math.floor(Math.random() * 6000) + 7000;
+      priceTimer = setTimeout(() => {
+        applyAutoPriceChange();
+        schedulePriceUpdate();
+      }, nextDelay);
+    }
+
+    schedulePriceUpdate();
   }
 
   /* ============================================================
