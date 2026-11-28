@@ -560,7 +560,7 @@
     const orderId = orderData.order_id;
     const paymentUrl = orderData.payment_url;
     const upiUri = orderData.upi_uri || paymentUrl;
-    const qrImageUrl = orderData.qr_image_url || `https://api.qrserver.com/v1/create-qr-code/?size=280x280&data=${encodeURIComponent(upiUri)}`;
+    const qrImageUrl = orderData.qr_image_url || `https://api.qrserver.com/v1/create-qr-code/?size=220x220&data=${encodeURIComponent(upiUri)}`;
 
     showQrPayment(amount, product, player, orderId, upiUri, qrImageUrl, paymentUrl);
   }
@@ -577,10 +577,10 @@
         <div class="qr-notice-desc">Is QR code ka <b>screenshot</b> lein ya <b>Download</b> karein, fir kisi bhi UPI app (PhonePe, Paytm, GPay) se scan karke payment karein.</div>
       </div>
 
-      <div class="qr-box"><img id="qrImageEl" class="generated-qr" src="${esc(qrImageUrl)}" alt="UPI payment QR" width="280" height="280"></div>
+      <div class="qr-box"><img id="qrImageEl" class="generated-qr" src="${esc(qrImageUrl)}" alt="UPI payment QR" width="190" height="190"></div>
       <div class="pay-amount">${money(amount)}</div>
 
-      <button class="btn btn-secondary btn-block" type="button" id="downloadQrBtn" style="margin-top: 10px; margin-bottom: 12px; font-weight: 600;">📥 Download QR Code</button>
+      <button class="btn btn-ghost btn-block btn-download-qr" type="button" id="downloadQrBtn">📥 Download QR Code</button>
 
       <div class="checkout-summary">
         <div class="cs-row"><span>Account</span><strong>${esc(player.nickname)}</strong></div>
