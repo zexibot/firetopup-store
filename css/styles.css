@@ -937,7 +937,12 @@ section {
     color: #34c759;
     display: flex;
     align-items: center;
-    gap: .35rem
+    gap: .35rem;
+    transition: color .3s ease, transform .25s ease;
+}
+
+.product .p-stock.stock-pulse {
+    transform: scale(1.08);
 }
 
 .product .p-stock::before {
@@ -946,11 +951,11 @@ section {
     height: 7px;
     border-radius: 50%;
     background: currentColor;
-    box-shadow: 0 0 6px currentColor
+    box-shadow: 0 0 6px currentColor;
 }
 
 .product .p-stock.low {
-    color: #ff9f0a
+    color: #ff9f0a;
 }
 
 .product .p-stock.out {

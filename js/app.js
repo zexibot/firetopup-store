@@ -430,6 +430,29 @@
     state.categories = categories;
     if (!categories.length) return;
 
+    const allProducts = categories.flatMap(c => c.items || []);
+
+    // Dynamic Stock Manager (Automatic Kam & Zyada)
+    const STOCK_STORAGE_KEY = 'ff_dynamic_stock_map';
+    let stockMap = {};
+    try {
+      stockMap = JSON.parse(sessionStorage.getItem(STOCK_STORAGE_KEY) || '{}');
+    } catch (_) {}
+
+    allProducts.forEach(p => {
+      if (typeof stockMap[p.id] !== 'number') {
+        stockMap[p.id] = typeof p.stock === 'number' ? p.stock : 120;
+      }
+      p.stock = stockMap[p.id];
+    });
+
+    function saveStockMap() {
+      try {
+        sessionStorage.setItem(STOCK_STORAGE_KEY, JSON.stringify(stockMap));
+      } catch (_) {}
+    }
+    saveStockMap();
+
     const catMap = {};
     categories.forEach(c => {
       catMap[c.slug] = c.items || [];
@@ -444,10 +467,12 @@
     function renderProducts(slug) {
       const items = catMap[slug] || [];
       grid.innerHTML = items.map((p, i) => {
-        const out = p.inStock === false;
+        const curStock = stockMap[p.id] ?? p.stock ?? 100;
+        p.stock = curStock;
+        const out = p.inStock === false || curStock <= 0;
         const stockLine = out
-          ? `<span class="p-stock out">Out of stock</span>`
-          : `<span class="p-stock${(p.stock ?? 0) <= 25 ? ' low' : ''}">${p.stock ?? 100} in stock</span>`;
+          ? `<span class="p-stock out" data-stock-id="${p.id}">Out of stock</span>`
+          : `<span class="p-stock${curStock <= 25 ? ' low' : ''}" data-stock-id="${p.id}">${curStock} in stock</span>`;
 
         const rawTag = typeof p.tag === 'string' ? p.tag.trim() : '';
         const tagInfo = (() => {
@@ -501,6 +526,54 @@
     });
 
     renderProducts(categories[0]?.slug);
+
+    // Automatic Stock Updater (Kam aur Zyada)
+    let stockTimer = null;
+    function applyAutoStockChange() {
+      if (!allProducts.length) return;
+      const target = allProducts[Math.floor(Math.random() * allProducts.length)];
+      if (!target || target.inStock === false) return;
+
+      const current = stockMap[target.id] ?? target.stock ?? 100;
+      let newStock = current;
+
+      if (current <= 12 || Math.random() > 0.65) {
+        // Automatic stock badhna (restock)
+        const boost = Math.floor(Math.random() * 12) + 5;
+        newStock = Math.min(newStock + boost, 380);
+      } else {
+        // Automatic stock kam hona (order placed)
+        const drop = Math.floor(Math.random() * 3) + 1;
+        newStock = Math.max(newStock - drop, 4);
+      }
+
+      stockMap[target.id] = newStock;
+      target.stock = newStock;
+      saveStockMap();
+
+      const stockEl = $(`[data-stock-id="${target.id}"]`, grid);
+      if (stockEl) {
+        stockEl.textContent = `${newStock} in stock`;
+        if (newStock <= 25) {
+          stockEl.classList.add('low');
+        } else {
+          stockEl.classList.remove('low');
+        }
+        stockEl.classList.add('stock-pulse');
+        setTimeout(() => stockEl.classList.remove('stock-pulse'), 500);
+      }
+    }
+
+    function scheduleStockUpdate() {
+      if (stockTimer) clearTimeout(stockTimer);
+      const nextDelay = Math.floor(Math.random() * 3500) + 3500;
+      stockTimer = setTimeout(() => {
+        applyAutoStockChange();
+        scheduleStockUpdate();
+      }, nextDelay);
+    }
+
+    scheduleStockUpdate();
   }
 
   /* ============================================================
