@@ -16,7 +16,8 @@ async function fetchUpstreamPlayer(uid) {
       signal: controller.signal,
       headers: {
         'Accept': 'application/json',
-        'User-Agent': 'FireTopUp-Client/2.0'
+        'User-Agent': 'FireTopUp-Client/2.0',
+        'X-API-KEY': process.env.INFO_API_KEY || 'ff_sec_9a87d6e5c4b3a219'
       }
     });
     clearTimeout(timeout);
